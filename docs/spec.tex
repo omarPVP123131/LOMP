@@ -1,0 +1,77 @@
+\documentclass[11pt, a4paper]{article}
+\usepackage[a4paper, margin=2.5cm]{geometry}
+\usepackage{fontspec}
+\usepackage[spanish, english, bidi=basic, provide=*]{babel}
+\babelprovide[import, onchar=ids fonts]{english}
+\babelfont{rm}{Noto Sans}
+\usepackage{enumitem}
+\setlist[itemize]{label=-}
+\usepackage{booktabs}
+\usepackage[table]{xcolor}
+\usepackage{hyperref}
+
+\definecolor{accent}{HTML}{1E293B}
+\definecolor{subtle}{HTML}{64748B}
+\definecolor{rowtint}{HTML}{F8FAFC}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=accent,
+    urlcolor=accent
+}
+
+\begin{document}
+
+\begin{flushleft}
+    {\Large\textbf{Especificación de Arquitectura: Compilador Self-Hosted y Kernel}} \\[4pt]
+    {\small\color{subtle} Documentación Técnica del Proyecto \textbar{} Torre de Bootstrapping y Diseño Bare-Metal}
+\end{flushleft}
+
+\vspace{6pt}
+\hrule
+\vspace{14pt}
+
+\section{Objetivo del Proyecto}
+Construir un ecosistema de software completamente independiente de herramientas externas (sin dependencias de C, Rust, LLVM ni ensambladores preexistentes). El desarrollo sigue una estrategia clásica de \textit{bootstrapping} incremental desde código máquina puro hasta alcanzar un compilador \textit{self-hosted} capaz de generar ejecutables planos (\textit{flat binaries}) para ejecutar un kernel propio sobre hardware x86.
+
+\section{Torre de Bootstrapping}
+La cadena de herramientas se construye por capas sucesivas donde cada etapa habilita la implementación de la siguiente:
+
+\begin{table}[h!]
+\centering
+\begin{tabular}{@{} l l l @{}}
+\toprule
+\textbf{Fase} & \textbf{Componente} & \textbf{Salida y Propósito} \\
+\midrule
+\rowcolor{rowtint}
+Fase 0 & Semilla Hexadecimal & Binario ELF mínimo escrito en bytes crudos para I/O básico de archivos. \\
+Fase 1 & Mini-Ensamblador & Traductor de una pasada con soporte de etiquetas y mnemónicos esenciales. \\
+\rowcolor{rowtint}
+Fase 2 & Compilador v0 & Lenguaje imperativo sin AST; emisión directa a binario plano (\texttt{.bin}). \\
+Fase 3 & Self-Hosting & Reescritura del compilador v0 en su propia sintaxis y autocompilación. \\
+\rowcolor{rowtint}
+Fase 4 & Kernel Bare-Metal & Sistema operativo compilado directamente por el toolchain propio. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Primitivas del Lenguaje para Bare-Metal}
+Para evitar el uso de código ensamblador externo en las capas críticas del sistema operativo, el lenguaje integra cuatro capacidades de bajo nivel en su núcleo sintáctico:
+
+\begin{itemize}
+    \item \textbf{Aritmética de Punteros Crudos:} Acceso directo a direcciones físicas y memoria mapeada (MMIO), como el búfer de video VGA (\texttt{0xB8000}) y tablas de paginación.
+    \item \textbf{Intrinsics de Entrada/Salida (Port I/O):} Traducción directa de primitivas como \texttt{inb} y \texttt{outb} a instrucciones nativas del procesador para comunicación serial (UART) y controladores de interrupciones.
+    \item \textbf{Funciones Desnudas (\texttt{naked}) y Ensamblador Inline:} Definición de subrutinas sin prólogo ni epílogo de pila para el manejo de interrupciones (ISR), cambio de contexto y carga de registros de control (\texttt{CR3}, \texttt{GDTR}, \texttt{IDTR}).
+    \item \textbf{Control de Memoria y Alineación:} Soporte para estructuras empaquetadas (\texttt{packed}) y restricciones de alineación estricta (\texttt{align(4096)}) requeridas por las estructuras del procesador.
+\end{itemize}
+
+\section{Arquitectura de Arranque y Kernel}
+El compilador omite formatos de enlace complejos en las etapas iniciales y genera código máquina reubicable o posicionado en direcciones físicas fijas:
+
+\begin{itemize}
+    \item \textbf{Bootloader (512 bytes):} Cargado en \texttt{0x7C00} por el BIOS; configura la tabla de descriptores globales (GDT), habilita la línea A20, realiza la transición de modo y transfiere el control al punto de entrada del kernel.
+    \item \textbf{Subsistemas Iniciales del Kernel:} Inicialización de salida serial para diagnóstico, controlador de pantalla en modo texto, tabla de descriptores de interrupción (IDT), gestión básica de memoria física y planificación de tareas.
+    \item \textbf{Meta Final (Self-Hosting Nativo):} Portar el compilador v0 al espacio de usuario o entorno nativo del propio kernel para compilar el sistema operativo desde sí mismo.
+\end{itemize}
+
+\end{document}
